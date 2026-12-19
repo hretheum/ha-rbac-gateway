@@ -110,6 +110,13 @@ WS_REG_DEVICE_LIST = "config/device_registry/list"
 WS_REG_AREA_LIST = "config/area_registry/list"
 WS_REG_FLOOR_LIST = "config/floor_registry/list"
 WS_REG_LABEL_LIST = "config/label_registry/list"
+# Added HA 2026.9 for Matter bridges whose single physical device splits into
+# several HA devices (composite split) or that are linked by shared connections/
+# identifiers. No @require_admin in HA core — any signed-in user may call them,
+# so the gateway (not HA) is the only thing stopping a restricted user from
+# seeing device ids outside their policy.
+WS_REG_DEVICE_LINKED = "config/device_registry/list_linked_devices"
+WS_REG_DEVICE_COMPOSITE_SPLITS = "config/device_registry/list_composite_splits"
 
 WS_HANDLED: frozenset[str] = frozenset(
     {
@@ -129,6 +136,8 @@ WS_HANDLED: frozenset[str] = frozenset(
         WS_REG_AREA_LIST,
         WS_REG_FLOOR_LIST,
         WS_REG_LABEL_LIST,
+        WS_REG_DEVICE_LINKED,
+        WS_REG_DEVICE_COMPOSITE_SPLITS,
     }
 )
 

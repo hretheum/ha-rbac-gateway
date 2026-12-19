@@ -7,6 +7,19 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Allowlisted two WS commands HA core added in 2026.9 for Matter bridge devices
+  that split into several HA devices: `config/device_registry/list_linked_devices`
+  (device-id scoped — denied up front if the requested `device_id` isn't in the
+  caller's allowed set, before ever asking HA) and
+  `config/device_registry/list_composite_splits` (a composite-device-id ->
+  `{split_ids, primary_id}` map; a composite id outside the allowed set is
+  dropped entirely, not just its contents, and kept entries have `split_ids`/
+  `primary_id` pruned to visible devices too). Neither has `@require_admin` in
+  HA core, so without this a restricted user got a correct but unfiltered deny
+  — not a leak, just a gap against the same deny-by-default rule as every other
+  registry list here.
+
+### Added
 - Policies may grant `allow.token_creation` (boolean, default `false`), which
   lets that user create and list **their own** Home Assistant long-lived access
   tokens through the gateway (`auth/long_lived_access_token`,

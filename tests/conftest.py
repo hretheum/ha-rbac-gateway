@@ -51,6 +51,14 @@ DEVICE_REGISTRY = [
     {"id": "d1", "area_id": "kitchen"},
     {"id": "d2", "area_id": "vault"},
 ]
+# d1 (kitchen, visible to "restricted") and d2 (vault, not visible) are linked
+# to each other (e.g. a Matter bridge splitting into two HA devices).
+LINKED_DEVICES = {"d1": ["d2"], "d2": ["d1"]}
+COMPOSITE_SPLITS = {
+    # "bridge1" itself isn't in DEVICE_REGISTRY/any area -> not in anyone's
+    # allowed device set, so the whole entry must be dropped for "restricted".
+    "bridge1": {"split_ids": ["d1", "d2"], "primary_id": "d1"},
+}
 
 
 def _identity_for(token: str):
@@ -171,6 +179,10 @@ async def _ws_command(ws, data, identity):
         await ws.send_json(ok({"entity_categories": [], "entities": ENTITY_REGISTRY}))
     elif mtype == "config/device_registry/list":
         await ws.send_json(ok(DEVICE_REGISTRY))
+    elif mtype == "config/device_registry/list_linked_devices":
+        await ws.send_json(ok({"linked_devices": LINKED_DEVICES.get(data.get("device_id"), [])}))
+    elif mtype == "config/device_registry/list_composite_splits":
+        await ws.send_json(ok(COMPOSITE_SPLITS))
     elif mtype == "config/area_registry/list":
         await ws.send_json(
             ok([{"area_id": "kitchen", "name": "Kitchen"}, {"area_id": "vault", "name": "Vault"}])

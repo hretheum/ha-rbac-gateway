@@ -29,9 +29,11 @@ from .appkeys import GATEWAY
 from .filters import (
     DEFAULT_PANEL_KEY,
     filter_by_key,
+    filter_composite_splits,
     filter_compressed_entities_event,
     filter_entity_registry,
     filter_entity_registry_display,
+    filter_linked_devices,
     filter_lovelace_dashboards,
     filter_panels,
     redact_home_location,
@@ -258,6 +260,11 @@ class _Connection:
         elif mtype == commands.WS_REG_DEVICE_LIST:
             self.pending[mid] = "filter_device_reg"
             await self._forward(data)
+        elif mtype == commands.WS_REG_DEVICE_COMPOSITE_SPLITS:
+            self.pending[mid] = "filter_composite_splits"
+            await self._forward(data)
+        elif mtype == commands.WS_REG_DEVICE_LINKED:
+            await self._handle_list_linked_devices(mid, data)
         elif mtype == commands.WS_REG_AREA_LIST:
             self.pending[mid] = "filter_area_reg"
             await self._forward(data)
@@ -289,6 +296,18 @@ class _Connection:
         else:
             # Includes WS_EXPLICIT_DENY and anything unknown. Default deny.
             await self._deny(mid, mtype, "command not in gateway allowlist")
+
+    async def _handle_list_linked_devices(self, mid: int, data: dict) -> None:
+        # device_id is checked BEFORE forwarding: if it's outside the user's
+        # allowed set, deny outright rather than forward-then-filter, so the
+        # gateway never asks HA "what's linked to a device this user can't see"
+        # (defence in depth — avoids even a timing/existence side channel).
+        device_id = data.get("device_id")
+        if not isinstance(device_id, str) or device_id not in self.ev.allowed_device_ids():
+            await self._deny(mid, commands.WS_REG_DEVICE_LINKED, "device not in allowed set")
+            return
+        self.pending[mid] = "filter_linked_devices"
+        await self._forward(data)
 
     async def _handle_subscribe_entities(self, mid: int, data: dict) -> None:
         allowed = set(self.ev.enumerable_read_entities())
@@ -504,6 +523,10 @@ class _Connection:
             data["result"] = filter_entity_registry_display(result, self._allowed_entities())
         elif kind == "filter_device_reg":
             data["result"] = filter_by_key(result, "id", self.ev.allowed_device_ids())
+        elif kind == "filter_linked_devices":
+            data["result"] = filter_linked_devices(result, self.ev.allowed_device_ids())
+        elif kind == "filter_composite_splits":
+            data["result"] = filter_composite_splits(result, self.ev.allowed_device_ids())
         elif kind == "filter_area_reg":
             data["result"] = filter_by_key(result, "area_id", self.ev.allowed_area_ids())
         elif kind == "token_list_guard":
