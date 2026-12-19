@@ -174,6 +174,46 @@ def filter_by_key(entries: list, key: str, allowed_ids: set) -> list:
     return [e for e in entries if isinstance(e, dict) and e.get(key) in allowed_ids]
 
 
+def filter_linked_devices(result: dict, allowed_device_ids: set) -> dict:
+    """Filter config/device_registry/list_linked_devices to visible device ids.
+
+    Fails closed to an empty list on any unexpected shape.
+    """
+    if not isinstance(result, dict):
+        return {"linked_devices": []}
+    linked = result.get("linked_devices")
+    if not isinstance(linked, list):
+        return {"linked_devices": []}
+    return {"linked_devices": [d for d in linked if d in allowed_device_ids]}
+
+
+def filter_composite_splits(result: dict, allowed_device_ids: set) -> dict:
+    """Filter config/device_registry/list_composite_splits to visible device ids.
+
+    The result maps composite_device_id -> {split_ids, primary_id}. A composite
+    id the user can't see is dropped entirely (not just its contents) so the
+    gateway never reveals that id even exists; for a kept entry, split_ids and
+    primary_id are pruned to ids the user may also see (primary_id -> None if
+    the primary device itself isn't visible). Fails closed to {} on a bad shape.
+    """
+    if not isinstance(result, dict):
+        return {}
+    out: dict = {}
+    for composite_id, entry in result.items():
+        if composite_id not in allowed_device_ids or not isinstance(entry, dict):
+            continue
+        split_ids = entry.get("split_ids")
+        split_ids = (
+            [s for s in split_ids if s in allowed_device_ids] if isinstance(split_ids, list) else []
+        )
+        primary_id = entry.get("primary_id")
+        out[composite_id] = {
+            "split_ids": split_ids,
+            "primary_id": primary_id if primary_id in allowed_device_ids else None,
+        }
+    return out
+
+
 def filter_lovelace_dashboards(dashboards: list, allowed_dashboards: set) -> list:
     """Keep only the lovelace dashboards the user may open, by `url_path`.
 

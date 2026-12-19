@@ -8,7 +8,7 @@ import time
 
 import aiohttp
 import pytest
-from conftest import FAKE_MINTED_TOKEN
+from conftest import COMPOSITE_SPLITS, FAKE_MINTED_TOKEN
 
 pytestmark = pytest.mark.asyncio
 
@@ -429,6 +429,54 @@ async def test_ws_area_and_device_registry_filtered(gateway):
         await ws.send_json({"id": 43, "type": "config/device_registry/list"})
         devices = {d["id"] for d in (await _result(ws, 43))["result"]}
         assert devices == {"d1"}  # d2 (only forbidden entities) stripped
+        await ws.close()
+
+
+async def test_ws_list_linked_devices_filtered(gateway):
+    url = base(gateway) + "/api/websocket"
+    async with aiohttp.ClientSession() as s:
+        ws, _ = await _ws_auth(s, url, "restricted")
+        # d1 (kitchen) is visible to "restricted"; its linked device d2 (vault) is not.
+        await ws.send_json(
+            {"id": 50, "type": "config/device_registry/list_linked_devices", "device_id": "d1"}
+        )
+        res = await _result(ws, 50)
+        assert res["result"]["linked_devices"] == []  # d2 pruned
+        await ws.close()
+
+
+async def test_ws_list_linked_devices_denied_for_hidden_device(gateway):
+    url = base(gateway) + "/api/websocket"
+    async with aiohttp.ClientSession() as s:
+        ws, _ = await _ws_auth(s, url, "restricted")
+        # d2 (vault) is NOT visible to "restricted" -> deny before forwarding upstream.
+        await ws.send_json(
+            {"id": 51, "type": "config/device_registry/list_linked_devices", "device_id": "d2"}
+        )
+        res = await _result(ws, 51)
+        assert res["success"] is False
+        await ws.close()
+
+
+async def test_ws_list_composite_splits_filtered(gateway):
+    url = base(gateway) + "/api/websocket"
+    async with aiohttp.ClientSession() as s:
+        ws, _ = await _ws_auth(s, url, "restricted")
+        await ws.send_json({"id": 52, "type": "config/device_registry/list_composite_splits"})
+        res = await _result(ws, 52)
+        # "bridge1" itself isn't in the restricted user's allowed device set -> dropped.
+        assert res["result"] == {}
+        await ws.close()
+
+
+async def test_ws_list_composite_splits_filtered_for_admin(gateway):
+    url = base(gateway) + "/api/websocket"
+    async with aiohttp.ClientSession() as s:
+        ws, _ = await _ws_auth(s, url, "admin")
+        # Admin passthrough: forwarded verbatim, unfiltered.
+        await ws.send_json({"id": 53, "type": "config/device_registry/list_composite_splits"})
+        res = await _result(ws, 53)
+        assert res["result"] == COMPOSITE_SPLITS
         await ws.close()
 
 
