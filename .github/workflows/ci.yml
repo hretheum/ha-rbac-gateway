@@ -46,7 +46,14 @@ jobs:
       - name: pip-audit (dependency vulnerabilities)
         run: |
           pip install pip-audit .
-          pip-audit --strict
+          # Audit the resolved THIRD-PARTY deps only. `pip install .` also installs
+          # this project itself into the env; pip-audit then tries to look it up on
+          # PyPI (it isn't published there under every version) and --strict turns
+          # that "not found" into a hard failure unrelated to any real dependency
+          # vulnerability. Freeze and drop just our own package's line instead of
+          # silently auditing an unpinned/weaker requirement set.
+          pip freeze | grep -v '^ha-rbac-gateway\b' > /tmp/audit-reqs.txt
+          pip-audit --strict -r /tmp/audit-reqs.txt
 
   packaging:
     runs-on: ubuntu-latest
